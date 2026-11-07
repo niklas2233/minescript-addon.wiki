@@ -8,6 +8,8 @@
     - [hud module](Home#hud-module)
     - [chat module](Home#chat-module)
     - [keys module](Home#keys-module)
+    - [alert module](Home#alert-module)
+    - [inputs module](Home#inputs-module)
 - [Examples](Home#examples)
 - [Troubleshooting](Home#troubleshooting)
 
