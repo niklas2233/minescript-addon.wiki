@@ -1,4 +1,4 @@
-## Minescript Addon v1.4.0 docs
+## Minescript Addon v1.8.0 docs
 
 Table of contents:
 
@@ -14,6 +14,10 @@ Table of contents:
     - [keys module](#keys-module)
     - [alert module](#alert-module)
     - [inputs module](#inputs-module)
+    - [ticks module](#ticks-module)
+    - [screen_info module](#screen_info-module)
+    - [status module](#status-module)
+    - [screens module](#screens-module)
 - [Examples](#examples)
 - [Troubleshooting](#troubleshooting)
 
@@ -29,7 +33,7 @@ Download `minescriptaddon-<version>.jar` from
 (within the **minecraft** folder). When upgrading, delete the old jar first. Very old builds were
 named `minescripthud-*.jar`.
 
-On every launch the mod writes five Python modules into the **minescript** folder, so scripts can
+On every launch the mod writes nine Python modules into the **minescript** folder, so scripts can
 import them. Don't edit these files: they're overwritten on the next launch.
 
 | File | Module |
@@ -39,6 +43,10 @@ import them. Don't edit these files: they're overwritten on the next launch.
 | `minecraft/minescript/keys.py` | [keys module](#keys-module) |
 | `minecraft/minescript/alert.py` | [alert module](#alert-module) |
 | `minecraft/minescript/inputs.py` | [inputs module](#inputs-module) |
+| `minecraft/minescript/ticks.py` | [ticks module](#ticks-module) |
+| `minecraft/minescript/screen_info.py` | [screen_info module](#screen_info-module) |
+| `minecraft/minescript/status.py` | [status module](#status-module) |
+| `minecraft/minescript/screens.py` | [screens module](#screens-module) |
 
 ## In-game usage
 
@@ -115,6 +123,31 @@ Notes:
   overwritten.
 - Bindings are saved by Minecraft in `options.txt` as `key.minescriptaddon.slot.N`, so changing a
   label keeps the binding.
+
+### Status panel
+
+The [status panel](#status-module) is configured in `minecraft/config/minescriptaddon-status.json`,
+which is created on first launch:
+
+```
+{
+  "enabled": true,
+  "corner": "top_left",
+  "x": 4,
+  "y": 4,
+  "opacity": 0.5
+}
+```
+
+| Field | Description |
+|---|---|
+| `enabled` | `false` hides the panel |
+| `corner` | `top_left`, `top_right`, `bottom_left` or `bottom_right` |
+| `x`, `y` | offset in GUI pixels, counted inwards from `corner` |
+| `opacity` | background opacity, 0–1 (`0.5` is the same translucent black as `hud.rect`'s default) |
+
+Changes apply within a second after the file is saved. A broken file logs a warning, the defaults
+are used, and the file is left alone so you can fix it.
 
 ## Python API
 
@@ -287,7 +320,7 @@ counting. A line that reaches the client by two paths is recorded once.
 ```
   seq: int          # increasing number, never reused
   time: int         # arrival time, epoch milliseconds
-  source: str       # "chat" | "game" | "actionbar" | "client"
+  source: str       # "chat" | "game" | "actionbar" | "title" | "subtitle" | "client"
   text: str         # plain text, formatting removed
   formatted: str    # text with § codes
   clicks: tuple     # ((action, value), ...) for run_command / suggest_command / open_url
@@ -300,6 +333,8 @@ Sources:
 - `"game"`: system messages from the server (command feedback, join/leave, plugin messages)
 - `"actionbar"`: the text above the hotbar, recorded only when it changes (see
   [`chat.action_bar`](#chataction_bar))
+- `"title"` / `"subtitle"`: titles (`/title`); re-sending the one still on screen isn't recorded
+  again (since v1.6, see [`screen_info.title`](#screen_infotitle))
 - `"client"`: lines added on the client: other mods' messages, client command output,
   `minescript.echo`
 
@@ -576,6 +611,10 @@ if inventory_full():
 
 Since: v1.4
 
+Update in v1.4.1:
+
+- `chat=True` lines are recorded with source `"client"` (they were recorded as `"game"`)
+
 ### inputs module
 
 *Usage:* `import inputs  # from Python script`
@@ -646,6 +685,276 @@ Releases every key held through this module, or only those whose owner **starts 
 Give each script its own owner (`"farm."`) so scripts don't release each other's keys.
 
 Since: v1.4
+
+### ticks module
+
+*Usage:* `import ticks  # from Python script`
+
+Counts **client ticks**: about 20 per second, fewer when the game lags. The counter starts when the
+game starts and keeps counting outside a world (title screen, menus).
+
+- [`ticks.count`](#tickscount)
+- [`ticks.time_since`](#tickstime_since)
+- [`ticks.wait`](#tickswait)
+
+**Latency:** [`wait`](#tickswait) doesn't poll. The mod blocks the call in Java until the tick ends,
+so it returns within about a millisecond of the tick, plus Minescript's own call overhead (usually a
+few ms). The call runs on the script's own thread (Minescript's script loop), never on the game's,
+and blocks for at most 0.1 s at a time, so a `\killjob`'d script lets go of the bridge within 0.1 s.
+
+#### ticks.count
+*Usage:* <code>ticks.count() -> int</code>
+
+Gets the number of client ticks that have ended since the game started.
+
+Since: v1.5
+
+#### ticks.wait
+*Usage:* <code>ticks.wait(n: int = 1, timeout: float = None) -> int</code>
+
+Waits until `n` more client ticks have ended.
+
+*Args:*
+
+- `n`: ticks to wait, >= 1
+- `timeout`: seconds; `None` = forever, `0` = check once
+
+*Returns:*
+
+- the new tick count, or `None` on timeout
+
+```
+while running:
+  ticks.wait()          # once per tick
+  update_hud()
+```
+
+Since: v1.5
+
+#### ticks.time_since
+*Usage:* <code>ticks.time_since(count: int) -> float</code>
+
+Gets the seconds since tick `count` ended, measured from when the tick actually ended. Ticks more
+than ~55 min old are estimated at 50 ms per tick. A tick that hasn't ended yet raises `ValueError`.
+
+```
+start = ticks.count()
+do_something()
+minescript.echo(f"{ticks.count() - start} ticks, {ticks.time_since(start):.2f} s")
+```
+
+Since: v1.5
+
+### screen_info module
+
+*Usage:* `import screen_info  # from Python script`
+
+Reads the **sidebar scoreboard**, the **tab list** and the **title** on screen. Each call reads one
+snapshot on the game thread. Outside a world, the values are empty (`title()` returns `None`).
+
+Every text comes twice, like [`chat.Line`](#chatline)'s `text`/`formatted`: plain, and with a
+`formatted_` prefix with `§` codes (hex colors that aren't one of the 16 `§` colors are dropped).
+
+Titles and subtitles are also recorded in the [chat module](#chat-module) with sources `"title"` and
+`"subtitle"`, so [`chat.wait_for`](#chatwait_for) works for them.
+
+- [`screen_info.sidebar`](#screen_infosidebar)
+- [`screen_info.tab_list`](#screen_infotab_list)
+- [`screen_info.title`](#screen_infotitle)
+
+#### screen_info.sidebar
+*Usage:* <code>screen_info.sidebar() -> dict</code>
+
+Gets the sidebar scoreboard as displayed.
+
+*Returns:*
+
+- `{"title": str, "formatted_title": str, "lines": [str, ...], "formatted_lines": [str, ...], "scores": [str, ...]}`
+- `lines` top to bottom (at most 15, like the game), with team prefixes and suffixes; `scores` are
+  the numbers on the right as shown (`""` when the server hides them)
+- empty title and lists when no sidebar is shown
+
+Only the main sidebar is read, not the per-team-color sidebars.
+
+```
+board = screen_info.sidebar()
+coins = next((l for l in board["lines"] if l.startswith("Coins: ")), None)
+```
+
+Since: v1.6
+
+#### screen_info.tab_list
+*Usage:* <code>screen_info.tab_list() -> dict</code>
+
+Gets the tab list (player list), whether or not it's open.
+
+*Returns:*
+
+- `{"header": str, "formatted_header": str, "footer": str, "formatted_footer": str, "players": [...]}`
+- each player: `{"name": str, "display": str, "formatted_display": str, "ping": int, "gamemode": str}`;
+  `name` is the account name, `display` the name as shown in the list, `ping` in ms, `gamemode`
+  e.g. `"survival"`
+- players in the game's own tab-list order, at most 80 (like the game)
+
+Since: v1.6
+
+#### screen_info.title
+*Usage:* <code>screen_info.title()</code>
+
+Gets the title currently on screen.
+
+*Returns:*
+
+- `{"title": str, "formatted_title": str, "subtitle": str, "formatted_subtitle": str, "seconds_left": float}`,
+  or `None` when no title is shown; `seconds_left` includes the fade-out
+
+Since: v1.6
+
+### status module
+
+*Usage:* `import status  # from Python script`
+
+A **shared status panel**: each script shows one line, `name: text`, in a single panel that lists
+every script's status, sorted by name. A line disappears unless renewed within its `ttl`, so a
+crashed or `\killjob`'d script's line goes away. The panel is hidden with the rest of the HUD (F1)
+and while the debug screen (F3) is open. Its position, background and on/off are in the
+[configuration](#status-panel).
+
+- [`status.clear`](#statusclear)
+- [`status.set`](#statusset)
+
+#### status.set
+*Usage:* <code>status.set(name: str, text: str, ttl: float = 2.0, color: int = None)</code>
+
+Shows or updates the line `name: text` for `ttl` seconds. Call it again to renew it.
+
+*Args:*
+
+- `name`: non-empty; one line per name, so give each script its own
+- `text`: any value, shown with `str()`; `§` codes work
+- `ttl`: seconds, must be > 0
+- `color`: `0xRRGGBB` or `0xAARRGGBB` like [`hud.text`](#hudtext); `None` = white
+
+```
+while farming():
+  status.set("farm", f"{crops} crops", ttl=2)
+  time.sleep(1)
+```
+
+Since: v1.7
+
+#### status.clear
+*Usage:* <code>status.clear(name: str)</code>
+
+Removes the line `name` now.
+
+Since: v1.7
+
+### screens module
+
+*Usage:* `import screens  # from Python script`
+
+The open screen (chest, shop menu, inventory…) and its container slots. Clicks are the game's own
+slot clicks, the same as clicking with the mouse, without moving the cursor. Names and lore are
+plain text.
+
+- [`screens.click`](#screensclick)
+- [`screens.click_item`](#screensclick_item)
+- [`screens.close`](#screensclose)
+- [`screens.find`](#screensfind)
+- [`screens.items`](#screensitems)
+- [`screens.title`](#screenstitle)
+- [`screens.wait_for`](#screenswait_for)
+
+```
+minescript.execute("/menu")
+if screens.wait_for(r"Shop", timeout=5):
+  if not screens.click_item(name_regex=r"^Diamond Sword$", button="shift"):
+    minescript.echo("not for sale")
+  screens.close()
+```
+
+#### screens.title
+*Usage:* <code>screens.title() -> str</code>
+
+Gets the open screen's title, or `""` if no screen is open.
+
+Since: v1.8
+
+#### screens.wait_for
+*Usage:* <code>screens.wait_for(title_regex: str, timeout: float = 10) -> bool</code>
+
+Waits until a screen whose title matches `title_regex` (Python `re.search`) is open and, for a
+container, its contents have arrived from the server: a non-empty container slot, or 0.5 s after the
+screen opened (for empty containers). Polls about every 50 ms (`screens.POLL_SECONDS`).
+
+*Returns:*
+
+- `True`, or `False` after `timeout` seconds
+
+Since: v1.8
+
+#### screens.items
+*Usage:* <code>screens.items() -> list</code>
+
+Gets the non-empty slots of the open container: first the container's own slots, then the player's
+inventory (flagged `"player": True`).
+
+*Returns:*
+
+- `[{"slot": int, "id": str, "count": int, "name": str, "lore": [str, ...], "custom_data": dict or None, "player": bool}, ...]`
+- `slot` is the number to pass to [`click`](#screensclick); `id` e.g. `"minecraft:diamond_sword"`;
+  `custom_data` is the item's `minecraft:custom_data` as JSON (NBT number types are lost), or `None`
+- `[]` when no container screen is open
+
+Since: v1.8
+
+#### screens.find
+*Usage:* <code>screens.find(name_regex: str = None, id: str = None, lore_regex: str = None)</code>
+
+Gets the first slot from [`items`](#screensitems) that matches every given filter: `name_regex`
+searched in the name, `id` equal to the item id (`"diamond"` means `"minecraft:diamond"`), and
+`lore_regex` searched in any lore line.
+
+*Returns:*
+
+- the slot's dict, or `None`
+
+Since: v1.8
+
+#### screens.click
+*Usage:* <code>screens.click(slot: int, button: str = "left") -> bool</code>
+
+Clicks `slot` in the open container.
+
+*Args:*
+
+- `button`: `"left"` (pick up / put down), `"right"` (half / one), `"shift"` (quick move),
+  `"middle"` (clone, creative only); anything else raises `ValueError`
+
+*Returns:*
+
+- `False` if no container is open or the slot doesn't exist
+
+Since: v1.8
+
+#### screens.click_item
+*Usage:* <code>screens.click_item(name_regex: str = None, id: str = None, lore_regex: str = None, button: str = "left") -> bool</code>
+
+[`find`](#screensfind) then [`click`](#screensclick).
+
+*Returns:*
+
+- `True` if a matching slot was clicked
+
+Since: v1.8
+
+#### screens.close
+*Usage:* <code>screens.close()</code>
+
+Closes the open screen like Escape. A container is closed on the server too.
+
+Since: v1.8
 
 ## Examples
 
@@ -776,6 +1085,8 @@ finally:
 - **No taskbar flash:** it only flashes while the game window isn't focused.
 - **A held key stops after a second:** renew it with `hold()` within `ttl`, or use
   [`inputs.holding`](#inputsholding).
+- **`screens.wait_for` returns too early on an empty-looking menu:** contents count as arrived
+  after 0.5 s even if empty. Wait for a specific item with `screens.find()` in a loop.
 
 Report bugs at <https://github.com/niklas2233/minescript-addon/issues> with your Minecraft,
 Fabric API, Minescript and Minescript Addon versions, a minimal script, and the relevant part of

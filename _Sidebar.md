@@ -10,6 +10,10 @@
     - [keys module](Home#keys-module)
     - [alert module](Home#alert-module)
     - [inputs module](Home#inputs-module)
+    - [ticks module](Home#ticks-module)
+    - [screen_info module](Home#screen_info-module)
+    - [status module](Home#status-module)
+    - [screens module](Home#screens-module)
 - [Examples](Home#examples)
 - [Troubleshooting](Home#troubleshooting)
 
