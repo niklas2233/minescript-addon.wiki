@@ -14,6 +14,7 @@
     - [screen_info module](Home#screen_info-module)
     - [status module](Home#status-module)
     - [screens module](Home#screens-module)
+    - [settings module](Home#settings-module)
 - [Examples](Home#examples)
 - [Troubleshooting](Home#troubleshooting)
 
