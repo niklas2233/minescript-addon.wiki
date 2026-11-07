@@ -15,6 +15,7 @@
     - [status module](Home#status-module)
     - [screens module](Home#screens-module)
     - [settings module](Home#settings-module)
+    - [world_events module](Home#world_events-module)
 - [Examples](Home#examples)
 - [Troubleshooting](Home#troubleshooting)
 
