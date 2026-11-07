@@ -16,6 +16,7 @@
     - [screens module](Home#screens-module)
     - [settings module](Home#settings-module)
     - [world_events module](Home#world_events-module)
+    - [inventory module](Home#inventory-module)
 - [Examples](Home#examples)
 - [Troubleshooting](Home#troubleshooting)
 
